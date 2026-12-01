@@ -20,15 +20,7 @@ public static class CleanupCommandLine
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { exitCode = 2; return true; }
         try
         {
-            if(dxgiDiagnostics)
-            {
-                var rootIndex=Array.FindIndex(args,x=>x.Equals("--scan-root",StringComparison.OrdinalIgnoreCase));
-                IEnumerable<string>? roots=rootIndex>=0&&rootIndex+1<args.Length?new[]{args[rootIndex+1]}:null;
-                var discovery=new AionInstallationDiscoveryService();var found=discovery.DiscoverOnFixedDrives(roots);
-                var service=new PathMatchedDxgiCleanupService();var diagnosticItems=found.Select(service.Inspect).ToArray();
-                WriteAtomically(output,new { status="completed",mode="dxgi-diagnostics",scannedRoots=roots??DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed&&d.IsReady).Select(d=>d.RootDirectory.FullName).ToArray(),installations=found,items=diagnosticItems });return true;
-            }
-            var reset = args.Any(x => x.Equals("--reset-updater-cache", StringComparison.OrdinalIgnoreCase));
+                    var reset = args.Any(x => x.Equals("--reset-updater-cache", StringComparison.OrdinalIgnoreCase));
             var execute = args.Any(x => x.Equals("--execute-cleanup", StringComparison.OrdinalIgnoreCase));
             var workflow = new CleanupWorkflow();
             var plan = reset ? workflow.PrepareCacheResetAsync().GetAwaiter().GetResult() : workflow.PrepareAsync().GetAwaiter().GetResult();

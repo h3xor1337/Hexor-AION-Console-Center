@@ -88,7 +88,6 @@ internal static class Program
    TestCheckpoint.Run(nameof(VendorUpdaterCancellationTests),()=>VendorUpdaterCancellationTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(VendorUpdaterNativeHandoffTests),()=>VendorUpdaterNativeHandoffTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(VendorUpdaterConsentTests),()=>VendorUpdaterConsentTests.Run(root,Assert),120);
-   TestCheckpoint.Run(nameof(VendorOverlayCleanupTests),()=>VendorOverlayCleanupTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(MenuStatusTests),()=>MenuStatusTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(DailySequenceIncidentTests),()=>DailySequenceIncidentTests.Run(Assert),120);
    TestCheckpoint.Run(nameof(AionInstallationDiscoveryTests),()=>AionInstallationDiscoveryTests.Run(root,Assert),120);

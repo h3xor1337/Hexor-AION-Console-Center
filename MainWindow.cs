@@ -18,13 +18,7 @@ public sealed class MainWindow : Window
  private string closeOrigin="window-close-or-external";
  private readonly TextBlock title=new(){FontSize=30,FontWeight=FontWeights.SemiBold,Focusable=true};
 
- private readonly MenuStatusService menuStatusService=new();
- private MenuStatusResult menuStatus=new(MenuStatusState.Checking,"Checking — installation discovery in progress");
- private System.Windows.Controls.Button? unloadButton;
- private IReadOnlyList<AionInstallation>? scanCache;private DateTime scanCacheTime;
- private TextBlock? menuStatusText;
- private CancellationTokenSource? menuRefresh;
- private readonly TaskCompletionSource initialLoadCompletion=new(TaskCreationOptions.RunContinuationsAsynchronously);
+   private readonly TaskCompletionSource initialLoadCompletion=new(TaskCreationOptions.RunContinuationsAsynchronously);
  internal Task InitialLoadCompleted=>initialLoadCompletion.Task;
  private readonly bool automaticallyCheckForUpdates;
  private readonly bool ownsModel;
@@ -57,7 +51,7 @@ public sealed class MainWindow : Window
   var statusWrap=new Border{BorderBrush=Brush("#241D31"),BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(0,10,0,0),Margin=new Thickness(0,10,0,0)};var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brush("#B9A7D6"),FontSize=12.5};status.SetBinding(TextBlock.TextProperty,"CustomerStatus");statusWrap.Child=status;DockPanel.SetDock(statusWrap,Dock.Bottom);main.Children.Add(statusWrap);
   var monitor=new WrapPanel();foreach(var item in new[]{("GAME","GameStatus"),("CLIENT","Detection.Client"),("SETTINGS","CustomerConfigurationStatus"),("CAPTCHA","CaptchaStatusText"),("IN-GAME CONTROLS","Show / Hide Menu · F10")}){var box=new StackPanel{Margin=new(0,0,24,0),MinWidth=130};box.Children.Add(Text(item.Item1,9,false,"#A99ABF"));var value=Text(item.Item2=="Show / Hide Menu · F10"?"F10  ·  Show / Hide Menu":"",13,true,item.Item2=="Show / Hide Menu · F10"?"#DCC8FF":"#F1EFF8");value.MaxWidth=330;if(item.Item1=="CAPTCHA")value.Name="CaptchaStatusTile";if(item.Item2!="Show / Hide Menu · F10")value.SetBinding(TextBlock.TextProperty,new Binding(item.Item2){Converter=new LocalizeConverter()});monitor.Children.Add(box);box.Children.Add(value);}var monitorCard=Card(monitor);monitorCard.Margin=new(0,0,0,18);DockPanel.SetDock(monitorCard,Dock.Top);main.Children.Add(monitorCard);
   pageScroll.Content=content;main.Children.Add(pageScroll);
-   BuildNavigation();ShowPage(0);timer.Tick+=async(_,_)=>{await Model.RefreshDetectionAsync();await Model.PollCaptchaAsync();};Loaded+=async(_,_)=>{try{await Model.DiscoverAsync();await RefreshMenuStatusAsync();ShowPage(page);await Model.RefreshDetectionAsync();await Model.PollCaptchaAsync();await RefreshMenuStatusAsync();if(model==null && Model.NeedsRegistryInitialization())PromptRegistryInitialization();timer.Start();}finally{initialLoadCompletion.TrySetResult();}};Activated+=async(_,_)=>await RefreshMenuStatusAsync();Closed+=(_,_)=>{timer.Stop();menuRefresh?.Cancel();menuRefresh?.Dispose();if(ownsModel)Model.Dispose();};
+   BuildNavigation();ShowPage(0);timer.Tick+=async(_,_)=>{await Model.RefreshDetectionAsync();await Model.PollCaptchaAsync();};Loaded+=async(_,_)=>{try{await Model.DiscoverAsync();ShowPage(page);await Model.RefreshDetectionAsync();await Model.PollCaptchaAsync();if(model==null && Model.NeedsRegistryInitialization())PromptRegistryInitialization();timer.Start();}finally{initialLoadCompletion.TrySetResult();}};Activated+=async(_,_)=>Closed+=(_,_)=>{timer.Stop();if(ownsModel)Model.Dispose();};
  }
  protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
  {
@@ -145,7 +139,7 @@ public sealed class MainWindow : Window
  private FrameworkElement NavIcon(int index,bool active){var p=new System.Windows.Shapes.Path{Data=Geometry.Parse(NavIconPaths[index]),Stroke=Brush(active?"#DCBFFF":"#9A8AB4"),StrokeThickness=1.7,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Width=16,Height=16,Stretch=Stretch.None,VerticalAlignment=VerticalAlignment.Center};return p;}
  private void BuildNavigation(){navigation.Children.Clear();for(var i=0;i<pages.Length;i++){var index=i;var b=Button(T(pages[i]),()=>{ShowPage(index);Keyboard.Focus(title);});var indicator=new Border{Width=3,Height=18,CornerRadius=new CornerRadius(2),Background=Brush("#9667E7"),Visibility=i==page?Visibility.Visible:Visibility.Collapsed,Margin=new Thickness(0,0,12,0)};var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(indicator);row.Children.Add(NavIcon(i,i==page));var navText=Text(T(pages[i]),13,i==page,i==page?"#FFFFFF":"#C3B8D2");navText.TextWrapping=TextWrapping.NoWrap;navText.Margin=new Thickness(12,0,0,0);row.Children.Add(navText);b.Content=row;b.Height=46;b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new(14,3,14,3);b.Padding=new Thickness(16,0,10,0);b.Background=Brush(i==page?"#4A326E":"#100D19");b.Name="Navigation"+i;AutomationProperties.SetName(b,T(pages[i]));if(i==page)FadeIn(b,120);navigation.Children.Add(b);}}
  private static void FadeIn(UIElement element,double ms=140,double slideY=0){element.Opacity=0;if(SystemParameters.ClientAreaAnimation){var fade=new System.Windows.Media.Animation.DoubleAnimation(0,1,TimeSpan.FromMilliseconds(ms)){EasingFunction=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut}};element.BeginAnimation(UIElement.OpacityProperty,fade);if(slideY>0){var slide=new System.Windows.Media.Animation.ThicknessAnimation{From=new Thickness(0,slideY,0,0),To=new Thickness(0),Duration=TimeSpan.FromMilliseconds(ms),EasingFunction=fade.EasingFunction};element.BeginAnimation(FrameworkElement.MarginProperty,slide);}}else element.Opacity=1;}
-  public void ShowPage(int index){if(index<0||index>=pages.Length)throw new ArgumentOutOfRangeException(nameof(index));page=index;title.Text=T(pages[index]);BuildNavigation();if(index>0)Model.ReloadRegistry();var stack=new StackPanel();content.Content=stack;FadeIn(stack,140,8);switch(index){case 0:General(stack);_ = RefreshMenuStatusAsync();break;case 1:ResourceGrab(stack);break;case 2:AutoDungeonPage(stack);break;case 3:AutoTask(stack);break;case 4:Enhance(stack);break;case 5:DailyActivities(stack);break;case 6:WorkSchedule(stack);break;case 7:Festival(stack);break;case 8:CaptchaPage(stack);break;}pageScroll.ScrollToTop();}
+  public void ShowPage(int index){if(index<0||index>=pages.Length)throw new ArgumentOutOfRangeException(nameof(index));page=index;title.Text=T(pages[index]);BuildNavigation();if(index>0)Model.ReloadRegistry();var stack=new StackPanel();content.Content=stack;FadeIn(stack,140,8);switch(index){case 0:General(stack);break;case 1:ResourceGrab(stack);break;case 2:AutoDungeonPage(stack);break;case 3:AutoTask(stack);break;case 4:Enhance(stack);break;case 5:DailyActivities(stack);break;case 6:WorkSchedule(stack);break;case 7:Festival(stack);break;case 8:CaptchaPage(stack);break;}pageScroll.ScrollToTop();}
  private void LiveControl(StackPanel root)
  {
   Model.LiveStopConfirmation = row => MessageBox.Show(this,$"Stop the daily workflow for session #{row.AccountId} (PID {row.ProcessId})?\n\nThe running automation stops at the next save point. This does not close the game.","Stop session",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
@@ -237,17 +231,12 @@ public sealed class MainWindow : Window
   var culture=new ComboBox{ItemsSource=new[]{"zh-CN","zh-TW","en-US","ko-KR","ja-JP","de-DE","ru-RU","es-ES","pt-BR","fr-FR","it-IT"},HorizontalAlignment=HorizontalAlignment.Left};culture.SetBinding(ComboBox.SelectedItemProperty,new Binding("OriginalUiCulture"){Mode=BindingMode.TwoWay});Grid.SetColumn(culture,1);cultureRow.Children.Add(culture);
   language.Children.Add(Button("Save language preference",Model.SaveOriginalUiLanguage));
 
-  var module=Section(root,"Bot module","File detection reports whether the verified menu DLL is installed. It does not claim the DLL is loaded into AION2.");
-  var menuRow=new WrapPanel{Orientation=Orientation.Horizontal};var unload=Button("Unload menu (this installation)",async()=>await UnloadMenuAsync());unload.Name="UnloadMenuButton";unloadButton=unload;unload.Margin=new Thickness(0,4,16,4);menuRow.Children.Add(unload);
-  menuStatusText=Text(menuStatus.Text,13,true,"#DCC8FF");menuStatusText.Name="MenuStatusText";menuStatusText.Margin=new Thickness(16,10,0,5);menuStatusText.VerticalAlignment=VerticalAlignment.Center;menuRow.Children.Add(menuStatusText);module.Children.Add(menuRow);
-  module.Children.Add(Text("Unloading removes or restores the automation module (dxgi.dll) only for the installation reported in the status line above.",12,false,"#AEA5C0"));
-  module.Children.Add(Text("Removing covers every detected AION2 installation and also deletes verified updater-owned data and caches. Hexor Control Center remains installed; use Windows Settings to uninstall it.",12,false,"#AEA5C0"));
-  var clean=Button("Remove Bot Module",()=>{});clean.Name="RemoveBotModuleButton";clean.Background=Brush("#69284A");clean.Margin=new Thickness(0,4,0,0);module.Children.Add(clean);clean.Click+=(async(_,_)=>await RunCleanupAsync(clean,module));
+  // Bot Module section removed: vendor moved from dxgi.dll proxy to DLL injection method.
 
   var folder=Section(root,"Settings folder","Choose your existing settings folder. Changes are saved only when you edit or apply a setting.");
   var folderButtons=new WrapPanel{Orientation=Orientation.Horizontal};
   void FolderButton(string label,Action action){var b=Button(label,action);b.Margin=new Thickness(0,4,10,4);folderButtons.Children.Add(b);}
-  FolderButton("Find settings",async()=>{await Model.DiscoverAsync();await RefreshMenuStatusAsync();ShowPage(0);});
+  FolderButton("Find settings",async()=>{await Model.DiscoverAsync();ShowPage(0);});
   FolderButton("Choose settings folder",()=>{var dialog=new OpenFolderDialog{Title="Select existing settings folder"};if(dialog.ShowDialog(this)==true){Model.ConfirmConfigurationFolder(dialog.FolderName);ShowPage(0);}});
   FolderButton("Reload settings",()=>{Model.ReloadConfiguration();ShowPage(0);});
   FolderButton("Sync Legion Commander Settings",PromptRegistryInitialization);
@@ -272,7 +261,6 @@ public sealed class MainWindow : Window
    if(MessageBox.Show(this,$"Save the detected game location for {pathTarget.SelectedItem}?\n\nCurrent: {previous}\nDetected: {proposal.ExecutablePath}\nPID: {proposal.ProcessId}\n\nA backup of the existing settings will be created.","Confirm game location",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    await Model.RefreshDetectionAsync();Model.ConfirmDetectedPath(proposal);
   });review.Margin=new Thickness(0,4,10,4);locationRow.Children.Add(review);
-  var installations=Button("Review detected AION2 installations",ReviewAionInstallations);installations.Margin=new Thickness(0,4,0,4);locationRow.Children.Add(installations);
   location.Children.Add(locationRow);
 
   var diagnostics=Section(root,"Diagnostics","Local support logs contain operational checkpoints only. Review the ZIP before sharing; nothing is uploaded automatically.");
@@ -305,27 +293,8 @@ public sealed class MainWindow : Window
   support.Children.Add(supportButtons);
  }
   private static void OpenPath(string path){try{if(path==Diagnostics.ActiveLogPath&&!System.IO.File.Exists(path))Diagnostics.Log("diagnostics","active-log-created");System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});}catch(Exception e) when(e is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){Diagnostics.Log("diagnostics","open-failed; type="+e.GetType().Name);}}
-  private string MenuManifestPath()=>VendorUpdaterInstallation.OwnershipManifestPath()??"";
-  private IReadOnlyList<AionInstallation> MenuInstallations()
-  {
-   var discovery=new AionInstallationDiscoveryService();var found=discovery.DiscoverFromSteamLibraries(discovery.ReadSteamLibraries()).ToList();
-   if(Model.Detection.ExecutablePath is { } executable){var directory=System.IO.Path.GetDirectoryName(executable);for(var i=0;i<3&&directory!=null;i++)directory=System.IO.Path.GetDirectoryName(directory);if(directory!=null&&discovery.VerifyUserSelectedInstallation(directory) is { } selected)found.Add(selected);}
-   // The bounded fixed-drive scan (seconds) keeps the status truthful for Purple and other
-   // non-Steam layouts even when the game is not running and Steam libraries are unavailable.
-   // Cached briefly so frequent status refreshes do not rescan every drive.
-   if(scanCache==null||scanCacheTime<(DateTime.Now-TimeSpan.FromMinutes(2))){scanCache=discovery.DiscoverOnFixedDrives();scanCacheTime=DateTime.Now;}
-   found.AddRange(scanCache);
-   return found.DistinctBy(x=>x.InstallationDirectory,StringComparer.OrdinalIgnoreCase).ToArray();
-  }
-  internal async Task RefreshMenuStatusAsync()
-  {
-   var next=new CancellationTokenSource();var previous=Interlocked.Exchange(ref menuRefresh,next);previous?.Cancel();previous?.Dispose();
-   menuStatus=new(MenuStatusState.Checking,"Checking — installation discovery in progress");if(menuStatusText!=null)menuStatusText.Text=menuStatus.Text;
-   try{var work=Task.Run(()=>menuStatusService.Check(MenuInstallations(),MenuManifestPath(),next.Token),next.Token);var result=await work.WaitAsync(TimeSpan.FromSeconds(10),next.Token);if(!next.IsCancellationRequested&&ReferenceEquals(menuRefresh,next)){menuStatus=result;if(menuStatusText!=null)menuStatusText.Text=result.Text;if(unloadButton!=null)unloadButton.Content=T(menuStatus.State==MenuStatusState.MenuUnloaded?"Restore menu (this installation)":"Unload menu (this installation)");Diagnostics.Log("menu-status",$"state={result.State}");}}
-   catch(TimeoutException){if(ReferenceEquals(menuRefresh,next)){menuStatus=new(MenuStatusState.Error,"Error — menu status could not be determined.");if(menuStatusText!=null)menuStatusText.Text=menuStatus.Text;}Diagnostics.Log("menu-status","status-check-timeout; deadline-ms=3000");}
-   catch(OperationCanceledException){}
-   catch(Exception e){menuStatus=new(MenuStatusState.Error,"Error — menu status could not be determined.");if(menuStatusText!=null)menuStatusText.Text=menuStatus.Text;Diagnostics.Log("menu-status","status-check-failed; type="+e.GetType().Name);}
-  }
+
+
  private void AddCaptchaRecords(Panel parent)
  {
   var content=new StackPanel{Margin=new Thickness(4,6,0,0)};
@@ -343,20 +312,6 @@ public sealed class MainWindow : Window
   });
  }
 
-  private async Task UnloadMenuAsync()
-  {
-   await RefreshMenuStatusAsync();
-   if(menuStatus.State==MenuStatusState.GameRunning){MessageBox.Show(this,T("Close AION2 before unloading the menu."),T("Unload Menu"),MessageBoxButton.OK,MessageBoxImage.Warning);return;}
-   if(menuStatus.State is not (MenuStatusState.MenuDetected or MenuStatusState.MenuUnloaded)){MessageBox.Show(this,menuStatus.Text,T("Unload Menu"),MessageBoxButton.OK,MessageBoxImage.Information);return;}
-   var restoring=menuStatus.State==MenuStatusState.MenuUnloaded;
-   var confirmed=menuStatus;
-   var confirm=restoring
-    ? Hexor.Translations.LocalizeFormat("Restore the unloaded menu module?\n\nTarget:\n{0}\n\nOnly this installation-scoped file will be changed.",menuStatus.TargetPath)
-    : Hexor.Translations.LocalizeFormat("Temporarily remove the menu module?\n\nTarget:\n{0}\n\nThe file is renamed beside the game and can be restored from this button later.",menuStatus.TargetPath);
-   if(MessageBox.Show(this,confirm,T("Unload Menu"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-   var result=await Task.Run(()=>menuStatusService.UnloadOrRestore(confirmed));Diagnostics.Log("menu-unload",$"state={result.State}; target={result.TargetPath}");await RefreshMenuStatusAsync();MessageBox.Show(this,T(result.Message),T("Unload Menu"),MessageBoxButton.OK,result.State is VendorOverlayCleanupState.Removed or VendorOverlayCleanupState.Restored?MessageBoxImage.Information:MessageBoxImage.Warning);
-   if(result.State is VendorOverlayCleanupState.Removed or VendorOverlayCleanupState.Restored)await RefreshMenuStatusAsync();
-  }
  internal static void LogCleanupCompleted(IReadOnlyList<CleanupPlanItem> results)
  {
   var removed=results.Count(x=>x.State is VendorOverlayCleanupState.Removed or VendorOverlayCleanupState.Restored);
@@ -365,13 +320,15 @@ public sealed class MainWindow : Window
  }
  private async Task RunCleanupAsync(Button clean,StackPanel module)
  {
-  var progress=Text("Finding installations",12,false,"#CDB6F5");progress.Name="CleanupProgressText";module.Children.Add(progress);
+  var progress=Text("Scanning updater data",12,false,"#CDB6F5");progress.Name="CleanupProgressText";module.Children.Add(progress);
   clean.IsEnabled=false;
-  try { var workflow=new CleanupWorkflow(); var plan=await workflow.PrepareUnifiedAsync(stage=>Dispatcher.Invoke(()=>progress.Text=T(stage)));
-   var dlls=plan.Items.Count(x=>x.Kind==CleanupItemKind.PathMatchedDxgi&&x.ExpectedFingerprint!=null);var data=plan.Items.Count(x=>x.Kind is CleanupItemKind.UpdaterData or CleanupItemKind.UpdaterRegistry);
-    if(MessageBox.Show(this,$"AION2 installations: {plan.Items.Count(x=>x.Kind==CleanupItemKind.PathMatchedDxgi)}\nAutomation module (dxgi.dll) copies: {dlls}\nUpdater settings, language, license, authorization, cache, and temporary data: {data}\n\nUpdater binaries and Hexor Control Center are preserved. This permanently erases the listed updater data. Confirm removal?","Remove Bot Module",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-   var results=await workflow.ExecuteAsync(plan,stage=>Dispatcher.Invoke(()=>progress.Text=T(stage)));LogCleanupCompleted(results);var changed=results.Count(x=>x.State is VendorOverlayCleanupState.Removed or VendorOverlayCleanupState.Restored);var blocked=results.Count(x=>x.State==VendorOverlayCleanupState.BlockedByRunningProcess);
-     var failed=results.Count(x=>x.State is VendorOverlayCleanupState.Failed or VendorOverlayCleanupState.BlockedByRunningProcess);MessageBox.Show(this,$"Automation modules removed: {results.Count(x=>x.Kind==CleanupItemKind.PathMatchedDxgi&&x.State==VendorOverlayCleanupState.Removed)}\nUpdater data removed: {results.Count(x=>(x.Kind is CleanupItemKind.UpdaterData or CleanupItemKind.UpdaterRegistry)&&x.State==VendorOverlayCleanupState.Removed)}\nSkipped: {results.Count(x=>x.State is VendorOverlayCleanupState.Skipped or VendorOverlayCleanupState.CouldNotVerify)}\nFailed: {failed}","Remove Bot Module",MessageBoxButton.OK,(blocked>0||failed>0)?MessageBoxImage.Warning:MessageBoxImage.Information);
+  try { var workflow=new CleanupWorkflow(); var plan=await workflow.PrepareUpdaterDataAsync(stage=>Dispatcher.Invoke(()=>progress.Text=T(stage)));
+   var data=plan.Items.Count(x=>x.Kind is CleanupItemKind.UpdaterData or CleanupItemKind.UpdaterRegistry);
+    if(MessageBox.Show(this,$"Updater data items: {data}\n\nUpdater binaries and Hexor Control Center are preserved. This permanently erases the listed updater data. Confirm removal?","Remove Bot Module",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   var results=await workflow.ExecuteAsync(plan,stage=>Dispatcher.Invoke(()=>progress.Text=T(stage)));LogCleanupCompleted(results);
+   var removed=results.Count(x=>(x.Kind is CleanupItemKind.UpdaterData or CleanupItemKind.UpdaterRegistry) && x.State==VendorOverlayCleanupState.Removed);
+   var failed=results.Count(x=>(x.Kind is CleanupItemKind.UpdaterData or CleanupItemKind.UpdaterRegistry) && (x.State is VendorOverlayCleanupState.Failed or VendorOverlayCleanupState.BlockedByRunningProcess));
+   MessageBox.Show(this,$"Updater data removed: {removed}\nSkipped: {results.Count(x=>(x.Kind is CleanupItemKind.UpdaterData or CleanupItemKind.UpdaterRegistry) && (x.State is VendorOverlayCleanupState.Skipped or VendorOverlayCleanupState.CouldNotVerify))}\nFailed: {failed}","Remove Bot Module",MessageBoxButton.OK,failed>0?MessageBoxImage.Warning:MessageBoxImage.Information);
    } catch(OperationCanceledException) { MessageBox.Show(this,T("Removal was cancelled before changes were made."),T("Remove Bot Module"),MessageBoxButton.OK,MessageBoxImage.Information); }
      catch(Exception e) { MessageBox.Show(this,T("Removal could not be prepared: ")+e.GetType().Name,T("Remove Bot Module"),MessageBoxButton.OK,MessageBoxImage.Warning); }
    finally { clean.IsEnabled=true; progress.Text=T("Installation ready."); }
@@ -384,29 +341,11 @@ public sealed class MainWindow : Window
     var results=await workflow.ExecuteAsync(plan);var removed=results.Count(x=>x.State==VendorOverlayCleanupState.Removed);var failed=results.Count(x=>x.State is VendorOverlayCleanupState.Failed or VendorOverlayCleanupState.BlockedByRunningProcess);MessageBox.Show(this,$"Removed: {removed}; skipped or failed: {results.Count-removed}."+(failed>0?" Close AION2 and the updater, then retry.":""),"Reset Updater Download Cache",MessageBoxButton.OK,failed>0?MessageBoxImage.Warning:MessageBoxImage.Information);
    }catch(Exception e){MessageBox.Show(this,"Cache reset could not be prepared: "+e.GetType().Name,"Reset Updater Download Cache",MessageBoxButton.OK,MessageBoxImage.Warning);}
   }
- private void ReviewAionInstallations()
- {
-  var discovery=new AionInstallationDiscoveryService();var found=discovery.DiscoverFromSteamLibraries(discovery.ReadSteamLibraries()).ToList();
-  var dialog=new OpenFolderDialog{Title="Optionally select another verified AION2 installation"};
-  if(dialog.ShowDialog(this)==true){var selected=discovery.VerifyUserSelectedInstallation(dialog.FolderName);if(selected==null){MessageBox.Show(this,"The selected folder does not contain Aion2\\Binaries\\Win64\\Aion2.exe. No installation was added.","AION2 installation review",MessageBoxButton.OK,MessageBoxImage.Information);return;}found.Add(selected);}
-  var report=found.Count==0?"No verified AION2 installations were found. Steam discovery uses installed library metadata only; other clients must be selected explicitly.":string.Join("\n\n",found.DistinctBy(x=>x.InstallationDirectory,StringComparer.OrdinalIgnoreCase).Select(x=>$"{x.Client}\n{x.InstallationDirectory}\n{x.Evidence}\nOverlay candidate: {x.OverlayPath}"));
-  MessageBox.Show(this,report,"AION2 installation review",MessageBoxButton.OK,MessageBoxImage.Information);
- }
- private void ReviewUpdaterCache()
+  private void ReviewUpdaterCache()
  {
   MessageBox.Show(this,"No updater cache file has verified disposable ownership evidence in the reviewed trace, so no cache file was removed. Authorization state, game files, and Windows records remain untouched.","AION Updater cache",MessageBoxButton.OK,MessageBoxImage.Information);
  }
- private void ReviewVendorOverlayCleanup()
- {
-  var executable=Model.Detection.ExecutablePath;
-  var root=AppLayout.InstallParent();
-  var manifest=VendorUpdaterInstallation.OwnershipManifestPath()??"";
-  var service=new VendorOverlayCleanupService();var inspection=service.Inspect(executable??"",manifest);
-  if(inspection.State!=VendorOverlayCleanupState.Skipped||!inspection.Message.StartsWith("Verified",StringComparison.Ordinal)) {MessageBox.Show(this,inspection.Message,"Optional AION overlay cleanup",MessageBoxButton.OK,MessageBoxImage.Information);return;}
-  if(MessageBox.Show(this,$"{inspection.Message}\n\nTarget:\n{inspection.TargetPath}\n\nOnly this exact verified file will be changed. Continue?","Optional AION overlay cleanup",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-  var result=service.Execute(executable!,manifest);MessageBox.Show(this,result.Message+"\n\nTarget:\n"+result.TargetPath,"Optional AION overlay cleanup",MessageBoxButton.OK,result.State is VendorOverlayCleanupState.Removed or VendorOverlayCleanupState.Restored?MessageBoxImage.Information:MessageBoxImage.Warning);
- }
- private void StartUninstall()
+  private void StartUninstall()
  {
   var location=UninstallerLocator.Find(AppContext.BaseDirectory);var uninstaller=location.ExecutablePath;
   if(uninstaller==null){MessageBox.Show(this,location.Message,"Uninstall Hexor",MessageBoxButton.OK,MessageBoxImage.Information);return;}

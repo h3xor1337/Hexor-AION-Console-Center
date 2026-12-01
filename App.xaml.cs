@@ -24,6 +24,7 @@ public partial class App : Application
  protected override void OnStartup(StartupEventArgs e)
  {
   if(CleanupCommandLine.TryRun(e.Args,out var cleanupExitCode)){RecordShutdownOrigin("cleanup-command");Shutdown(cleanupExitCode);return;}
+  if(InjectionCommandLine.TryRun(e.Args,out var injectExitCode)){RecordShutdownOrigin("inject-command");Shutdown(injectExitCode);return;}
   base.OnStartup(e);
   Diagnostics.Initialize();
   instance=new ApplicationInstance();
