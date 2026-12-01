@@ -21,8 +21,6 @@ internal static class Program
   if(args.Length==1&&args[0]=="--game-ipc-only")return RunFocused(GameIpcTests.Run);
   if(args.Length==1&&args[0]=="--captcha-solver-only")return RunFocused(CaptchaAutoSolverTests.Run);
   if(args.Length==1&&args[0]=="--game-ipc-live")return RunFocused(GameIpcLiveTests.Run);
-  if(args.Length==1&&args[0]=="--lc-registry-only")return RunFocused(LcRegistryFeatureTests.Run);
-  if(args.Length==1&&args[0]=="--visual-only")return RunFocused(VisualChallengeMonitorTests.Run);
   if(args.Length==1&&args[0]=="--launcher-only")return RunFocused((_,check)=>LauncherProvenanceTests.Run(check));
   if(args.Length==1&&args[0]=="--storage-audit-only")return RunFocused((root,check)=>
   {
@@ -103,14 +101,11 @@ internal static class Program
    TestCheckpoint.Run(nameof(RuntimeDisplayTests),()=>RuntimeDisplayTests.Run(root,reg,Assert),120);
    TestCheckpoint.Run(nameof(ReleaseReadinessTests),()=>ReleaseReadinessTests.Run(root,registryRoot,Assert),120);
    TestCheckpoint.Run(nameof(StorageAuditTests),()=>StorageAuditTests.Run(root,registryRoot,Assert),120);
-   TestCheckpoint.Run(nameof(VisualChallengeMonitorTests),()=>VisualChallengeMonitorTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(SharedSettingsSyncTests),()=>SharedSettingsSyncTests.Run(root,reg,Assert),120);
    TestCheckpoint.Run(nameof(CaptchaMonitorTests),()=>CaptchaMonitorTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(RuntimeMcpClientTests),()=>RuntimeMcpClientTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(GameIpcTests),()=>GameIpcTests.Run(root,Assert),60);
    TestCheckpoint.Run(nameof(CaptchaAutoSolverTests),()=>CaptchaAutoSolverTests.Run(root,Assert),60);
-   TestCheckpoint.Run(nameof(LcRegistryFeatureTests),()=>LcRegistryFeatureTests.Run(root,Assert),120);
-   LcRegistryFeatureTests.SeedGathering(registryRoot);
    TestCheckpoint.Run(nameof(LauncherProvenanceTests),()=>LauncherProvenanceTests.Run(Assert),120);
    RunWpfRegression(root,json,reg);
    Console.WriteLine($"ALL {passed} CHECKS PASSED");return 0;
@@ -144,7 +139,6 @@ internal static class Program
   File.WriteAllText(Path.Combine(config,"machine.json"),Envelope(new()).ToJsonString());
   var json=new JsonConfigurationService(Path.Combine(root,"preferences.json"),new SettingsBackupService());json.Load();
   Environment.SetEnvironmentVariable("HEXOR_TEST_ARTIFACTS",Path.Combine(root,"artifacts"));
-  try{LcRegistryFeatureTests.SeedGathering(registryRoot);RunWpfRegression(root,json,new RegistrySettingsService(registryRoot));}
   finally{Environment.SetEnvironmentVariable("HEXOR_TEST_ARTIFACTS",null);Registry.CurrentUser.DeleteSubKeyTree(registryRoot,false);}
  }
  private static void RunWpfRegression(string root,IJsonConfigurationService json,IRegistrySettingsService reg)

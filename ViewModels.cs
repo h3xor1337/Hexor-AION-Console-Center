@@ -108,7 +108,6 @@ public sealed class MainViewModel : Observable, IDisposable
     public bool CanControlAutomation => false;
     public IJsonConfigurationService Json { get; }
     public IRegistrySettingsService Registry { get; }
-    public GatheringSettingsViewModel Gathering { get; }
     public Preferences Preferences { get; }
     public ObservableCollection<RegistryToggle> Toggles { get; } = [];
     private int auctionPriceMode = -1;
@@ -1305,7 +1304,6 @@ public sealed class MainViewModel : Observable, IDisposable
         UpdateCaptchaAutoStatus();
         Json = json ?? new JsonConfigurationService(Path.Combine(Diagnostics.Root, "preferences.json"), new SettingsBackupService());
         Registry = registry ?? new RegistrySettingsService();
-        Gathering = new(Registry, message => Status = message);
         try
         {
             Preferences = Json.Load();
@@ -1444,7 +1442,6 @@ public sealed class MainViewModel : Observable, IDisposable
     public void ReloadRegistry()
     {
         foreach (var toggle in Toggles) toggle.Reload();
-        Gathering.Reload();
         ReloadResourceSettings();
         Changed(nameof(DiagnosticsSettingDetails));
         try
@@ -1557,7 +1554,6 @@ public sealed class MainViewModel : Observable, IDisposable
             }
             Preferences.GatherMin = min; Preferences.GatherMax = max; if (Save()) Status = "Saved Hexor draft only; choose a valid game configuration to apply."; return;
         }
-        if (CaptchaPauseApplies && ChallengePauseBlocking) { Status = ChallengePauseMessage.Replace("apply is paused", "workflow apply is paused").Replace("apply resumption is waiting", "workflow apply resumption is waiting"); return; }
         if (!session.Ready) { Status = session.Document.Message; return; }
         try
         {
@@ -1576,7 +1572,6 @@ public sealed class MainViewModel : Observable, IDisposable
             Preferences.MaxAccounts = accounts; Preferences.WorkMin = min; Preferences.WorkMax = max; Preferences.RestMin = rmin; Preferences.RestMax = rmax;
             if (Save()) Status = "Saved Hexor schedule draft only; no scheduler notification sent."; return;
         }
-        if (CaptchaPauseApplies && ChallengePauseBlocking) { Status = ChallengePauseMessage.Replace("apply is paused", "schedule apply is paused").Replace("apply resumption is waiting", "schedule apply resumption is waiting"); return; }
         if (!session.Ready) { Status = session.Document.Message; return; }
         try { session.SaveSchedule(new(Preferences.ScheduleEnabled, accounts, min, max, rmin, rmax)); Status = "Work Schedule persisted and verified. It applies when the game or the next task starts."; }
         catch (Exception e) { ReportSaveFailure(e); }
