@@ -41,7 +41,7 @@ internal static class LoggingOutcomeTests
         foreach (var item in cleanupCases)
         {
             // Exercise the production summary logger only; never execute cleanup.
-            var results = item.States.Select(state => new CleanupPlanItem(CleanupItemKind.Overlay, "fixture", state, "fixture")).ToArray();
+            var results = item.States.Select(state => new CleanupPlanItem(CleanupItemKind.Cache, "fixture", state, "fixture")).ToArray();
             MainWindow.LogCleanupCompleted(results);
             var record = Records().Last();
             check(Severity(record, item.Severity) && Details(record) == item.Details

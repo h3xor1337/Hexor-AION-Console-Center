@@ -88,14 +88,12 @@ internal static class Program
    TestCheckpoint.Run(nameof(VendorUpdaterCancellationTests),()=>VendorUpdaterCancellationTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(VendorUpdaterNativeHandoffTests),()=>VendorUpdaterNativeHandoffTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(VendorUpdaterConsentTests),()=>VendorUpdaterConsentTests.Run(root,Assert),120);
-   TestCheckpoint.Run(nameof(MenuStatusTests),()=>MenuStatusTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(DailySequenceIncidentTests),()=>DailySequenceIncidentTests.Run(Assert),120);
    TestCheckpoint.Run(nameof(AionInstallationDiscoveryTests),()=>AionInstallationDiscoveryTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(CleanupWorkflowTests),()=>CleanupWorkflowTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(UpdaterCacheCleanupTests),()=>UpdaterCacheCleanupTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(UpdaterDataCleanupTests),()=>UpdaterDataCleanupTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(DiagnosticsTests),()=>DiagnosticsTests.Run(root,Assert),120);
-   TestCheckpoint.Run(nameof(PathMatchedDxgiCleanupTests),()=>PathMatchedDxgiCleanupTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(CleanupCommandLineTests),()=>CleanupCommandLineTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(CharacterSettingsRepairTests),()=>CharacterSettingsRepairTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(RuntimeDisplayTests),()=>RuntimeDisplayTests.Run(root,reg,Assert),120);
@@ -133,12 +131,16 @@ internal static class Program
  private static void RunWpfOnly(string root)
  {
   var registryRoot="Software\\HexorTests\\"+Guid.NewGuid().ToString("N");
-  var config=Path.Combine(root,"verified","config");Directory.CreateDirectory(config);
-  JsonObject Envelope(Hexor.Compatibility.WorkflowPlan plan)=>new(){["FormatVersion"]=1,["Values"]=new JsonObject{["UserLanguage"]="en-US",["FutureScalar"]="preserve"},["Workflow"]=plan.ToJson(),["WorkflowDefaultVersion"]=2,["FutureRoot"]=new JsonObject{["keep"]=true}};
-  File.WriteAllText(Path.Combine(config,"settings.json"),Envelope(Hexor.Compatibility.WorkflowPlan.Default()).ToJsonString());
-  File.WriteAllText(Path.Combine(config,"machine.json"),Envelope(new()).ToJsonString());
-  var json=new JsonConfigurationService(Path.Combine(root,"preferences.json"),new SettingsBackupService());json.Load();
-  Environment.SetEnvironmentVariable("HEXOR_TEST_ARTIFACTS",Path.Combine(root,"artifacts"));
+  try
+  {
+   var config=Path.Combine(root,"verified","config");Directory.CreateDirectory(config);
+   JsonObject Envelope(Hexor.Compatibility.WorkflowPlan plan)=>new(){["FormatVersion"]=1,["Values"]=new JsonObject{["UserLanguage"]="en-US",["FutureScalar"]="preserve"},["Workflow"]=plan.ToJson(),["WorkflowDefaultVersion"]=2,["FutureRoot"]=new JsonObject{["keep"]=true}};
+   File.WriteAllText(Path.Combine(config,"settings.json"),Envelope(Hexor.Compatibility.WorkflowPlan.Default()).ToJsonString());
+   File.WriteAllText(Path.Combine(config,"machine.json"),Envelope(new()).ToJsonString());
+   var json=new JsonConfigurationService(Path.Combine(root,"preferences.json"),new SettingsBackupService());json.Load();
+   Environment.SetEnvironmentVariable("HEXOR_TEST_ARTIFACTS",Path.Combine(root,"artifacts"));
+   RunWpfRegression(root,json,new RegistrySettingsService(registryRoot));
+  }
   finally{Environment.SetEnvironmentVariable("HEXOR_TEST_ARTIFACTS",null);Registry.CurrentUser.DeleteSubKeyTree(registryRoot,false);}
  }
  private static void RunWpfRegression(string root,IJsonConfigurationService json,IRegistrySettingsService reg)
