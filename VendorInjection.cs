@@ -17,6 +17,7 @@ internal static class VendorInjectionService
 
     public static VendorInjectionResult Inject(VendorInjectionMode mode, VendorInjectionTarget target, string? clientDllPath = null)
     {
+        InjectionLog.Add($"inject request mode={mode} pid={target.ProcessId} client={target.Client} name={target.ProcessName} install={target.InstallPath}");
         if (target.ProcessId <= 0) return Fail("Invalid process id.");
         if (target.ProcessStartTimeTicks <= 0) return Fail("Missing process start-tick validation.");
         if (!IsTargetRunning(target)) return Fail($"AION2 process {target.ProcessId} is not running or start tick does not match.");
@@ -88,6 +89,7 @@ internal static class VendorInjectionService
             };
             File.WriteAllText(requestPath, JsonSerializer.Serialize(request));
             if (File.Exists(responsePath)) File.Delete(responsePath);
+            InjectionLog.Add($"inject helper start label={label} helper={helper} pid={target.ProcessId}");
             var psi = new ProcessStartInfo(helper) {
                 UseShellExecute = false, CreateNoWindow = true,
                 WorkingDirectory = Path.GetDirectoryName(helper) ?? AppContext.BaseDirectory,
@@ -102,6 +104,7 @@ internal static class VendorInjectionService
             if (!proc.WaitForExit(HelperTimeoutMs)) { try { proc.Kill(entireProcessTree: true); } catch { } return Fail($"{label} injector helper timed out."); }
             var outText = stdout.GetAwaiter().GetResult();
             var errText = stderr.GetAwaiter().GetResult();
+            InjectionLog.Add($"inject helper exit label={label} code={proc.ExitCode} stdout={Trim(outText)} stderr={Trim(errText)}");
             if (!File.Exists(responsePath))
                 return Fail($"{label} injector produced no response. exit={proc.ExitCode} {(string.IsNullOrWhiteSpace(errText) ? outText : errText)}".Trim());
             using var doc = JsonDocument.Parse(File.ReadAllText(responsePath));
@@ -114,7 +117,9 @@ internal static class VendorInjectionService
             var respTicks = root.TryGetProperty("processStartTimeTicks", out var t) ? ParseLong(t) : target.ProcessStartTimeTicks;
             if (respPid != target.ProcessId || respTicks != target.ProcessStartTimeTicks)
                 return Fail($"{label} injector response identity mismatch (PID/start-tick).");
-            return new VendorInjectionResult(ok && guard == 1 && running, guard, running, ok ? $"{label} injection succeeded." : $"{label} injection failed.", detail ?? TrimDetail(outText, errText));
+            var result = new VendorInjectionResult(ok && guard == 1 && running, guard, running, ok ? $"{label} injection succeeded." : $"{label} injection failed.", detail ?? TrimDetail(outText, errText));
+            InjectionLog.Add($"inject result label={label} ok={result.Succeeded} guard={guard} running={running} msg={Trim(result.Message)} detail={Trim(result.Detail)}");
+            return result;
         }
         catch (Exception ex) { return Fail($"{label} injector call failed: " + ex.Message); }
         finally { TryDelete(requestPath); TryDelete(responsePath); }
@@ -180,6 +185,13 @@ internal static class VendorInjectionService
         if (e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var n)) return n;
         if (e.ValueKind == JsonValueKind.String && long.TryParse(e.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)) return s;
         return 0;
+    }
+
+    static string Trim(string? s, int max = 400)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        var t = s.Trim();
+        return t.Length <= max ? t : t[..max].TrimEnd() + "...";
     }
 
     static string TrimDetail(string stdout, string stderr)
@@ -312,5 +324,9 @@ internal static class VendorInjectionService
         catch { /* best-effort */ }
     }
 
-    static VendorInjectionResult Fail(string msg) => new(false, 0, false, msg);
+    static VendorInjectionResult Fail(string msg)
+    {
+        InjectionLog.Add("inject failed: " + msg);
+        return new(false, 0, false, msg);
+    }
 }

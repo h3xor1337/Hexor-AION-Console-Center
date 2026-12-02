@@ -22,6 +22,7 @@ public sealed class MainWindow : Window
  internal Task InitialLoadCompleted=>initialLoadCompletion.Task;
  private readonly bool automaticallyCheckForUpdates;
  private readonly bool ownsModel;
+ private InjectionLogWindow? injectionLogWindow;
  public MainWindow(MainViewModel? model=null, bool automaticallyCheckForUpdates=true, bool ownsModel=true)
  {
   this.automaticallyCheckForUpdates=automaticallyCheckForUpdates;this.ownsModel=ownsModel;
@@ -37,6 +38,7 @@ public sealed class MainWindow : Window
   foreach(var kind in new[]{"Minimize","Maximize","Close"}){var b=new Button{Name=kind+"WindowButton",Content=kind=="Close"?"×":kind=="Maximize"?"□":"—",Width=48,Height=44,MinHeight=0,Padding=new Thickness(0),Margin=new Thickness(0),Background=Brush(kind=="Close"?"#25182C":"#110E1B"),ToolTip=kind=="Close"?"Close (Alt+F4)":kind,HorizontalContentAlignment=HorizontalAlignment.Center};AutomationProperties.SetName(b,kind+" window");WindowChrome.SetIsHitTestVisibleInChrome(b,true);b.Click+=(_,_)=>{if(kind=="Close"){closeOrigin="titlebar-close";App.RecordShutdownOrigin(closeOrigin);SystemCommands.CloseWindow(this);}else if(kind=="Minimize")WindowState=WindowState.Minimized;else if(WindowState==WindowState.Maximized)WindowState=WindowState.Normal;else WindowState=WindowState.Maximized;};windowButtons.Children.Add(b);}
   PreviewKeyDown+=(_,e)=>{if(e.Key==Key.System&&e.SystemKey==Key.F4){closeOrigin="alt-f4";App.RecordShutdownOrigin(closeOrigin);}};
   PreviewKeyDown+=(_,e)=>{if(e.Key==Key.System&&e.SystemKey==Key.Space){SystemCommands.ShowSystemMenu(this,PointToScreen(new Point(0,44)));e.Handled=true;}};
+  PreviewKeyDown+=(_,e)=>{if(e.Key==Key.F12){ToggleInjectionLogWindow();e.Handled=true;}};
   var root=new Grid();root.ColumnDefinitions.Add(new(){Width=new(260)});root.ColumnDefinitions.Add(new());Grid.SetRow(root,1);shell.Children.Add(root);
   var sidebar=new DockPanel{Background=Brush("#100D19"),Margin=new(0)};root.Children.Add(sidebar);
   var brand=new StackPanel{Margin=new(22,24,22,20)};var suppliedLogo=BrandImage("Assets/Hex Logo-Transparent.png",196,64);if(suppliedLogo!=null)brand.Children.Add(suppliedLogo);else brand.Children.Add(Text("HEXOR",29,true));brand.Children.Add(Text("AION CONTROL CENTER",10,false,"#B9ADCA"));DockPanel.SetDock(brand,Dock.Top);sidebar.Children.Add(brand);
@@ -698,5 +700,17 @@ public sealed class MainWindow : Window
  }
 
  private void Festival(StackPanel root){RegistryOptions(Section(root,"Shugo Festival"),"MiniGame");}
+
+ private void ToggleInjectionLogWindow()
+ {
+  if(injectionLogWindow!=null){
+   if(injectionLogWindow.IsLoaded){ injectionLogWindow.Activate(); injectionLogWindow.Close(); }
+   injectionLogWindow=null;
+   return;
+  }
+  injectionLogWindow=new InjectionLogWindow{Owner=this};
+  injectionLogWindow.Closed+=(_,_)=>injectionLogWindow=null;
+  injectionLogWindow.Show();
+ }
 }
 

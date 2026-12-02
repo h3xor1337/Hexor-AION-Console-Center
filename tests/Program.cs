@@ -51,6 +51,7 @@ internal static class Program
   if(args.Length==1&&args[0]=="--vendor-updater-handoff-only")return RunFocused(VendorUpdaterHandoffTests.Run);
   if(args.Length==1&&args[0]=="--uia-diagnostics-only")return RunFocused(VendorUpdaterCancellationTests.RunProbeDiagnostics);
   if(args.Length==1&&args[0]=="--logging-outcomes-only")return RunFocused(LoggingOutcomeTests.Run);
+  if(args.Length==1&&args[0]=="--injection-log-only")return RunFocused((root,check)=>InjectionLogTests.Run(check));
   if(args.Length==1&&args[0]=="--logging-only")return RunFocused(DiagnosticsTests.Run);
   if(args.Length==1&&args[0]=="--registry-only")return RunFocused((root,check)=>RegistryInitializationTests.Run(root,"Software\\HexorTests\\"+Guid.NewGuid().ToString("N"),check));
   if(args.Length==1&&args[0]=="--updater-ui-only")return RunFocused(UpdateExperienceTests.Run);
@@ -88,6 +89,7 @@ internal static class Program
    TestCheckpoint.Run(nameof(VendorUpdaterCancellationTests),()=>VendorUpdaterCancellationTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(VendorUpdaterNativeHandoffTests),()=>VendorUpdaterNativeHandoffTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(VendorUpdaterConsentTests),()=>VendorUpdaterConsentTests.Run(root,Assert),120);
+   TestCheckpoint.Run(nameof(InjectionLogTests),()=>InjectionLogTests.Run(Assert),120);
    TestCheckpoint.Run(nameof(DailySequenceIncidentTests),()=>DailySequenceIncidentTests.Run(Assert),120);
    TestCheckpoint.Run(nameof(AionInstallationDiscoveryTests),()=>AionInstallationDiscoveryTests.Run(root,Assert),120);
    TestCheckpoint.Run(nameof(CleanupWorkflowTests),()=>CleanupWorkflowTests.Run(root,Assert),120);
