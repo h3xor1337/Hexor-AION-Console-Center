@@ -25,6 +25,8 @@ internal static class VendorInjectionService
         if (dll == null) return Fail("ClientDll.dll not found for target installation.");
         if (!File.Exists(dll)) return Fail($"ClientDll.dll not found: {dll}");
 
+        EnsureNativePacks(target, dll);
+
         return mode == VendorInjectionMode.AsSuperInject
             ? InjectAs(target, dll)
             : InjectDirect(target, dll);
@@ -187,5 +189,128 @@ internal static class VendorInjectionService
     }
 
     static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
+
+    // Ensure the target game install has NativePacks data. Missing packs cause
+    // "game data could not be read" at runtime. We copy known-good pack dirs
+    // from other locations on this machine without overwriting existing data.
+    static void EnsureNativePacks(VendorInjectionTarget target, string clientDllPath)
+    {
+        try
+        {
+            var targetPacks = ResolveTargetNativePacksDir(target, clientDllPath);
+            if (targetPacks == null) return;
+            Directory.CreateDirectory(targetPacks);
+
+            foreach (var sourceDir in EnumerateNativePackSources(targetPacks))
+            {
+                foreach (var packDir in EnumeratePackDirs(sourceDir))
+                {
+                    var name = Path.GetFileName(packDir);
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    var dest = Path.Combine(targetPacks, name);
+                    if (Directory.Exists(dest) && Directory.EnumerateFiles(dest, "*.a2dp", SearchOption.TopDirectoryOnly).Any())
+                        continue; // already present
+                    TryCopyDirectory(packDir, dest);
+                }
+            }
+        }
+        catch { /* best-effort; injection should still proceed */ }
+    }
+
+    static string? ResolveTargetNativePacksDir(VendorInjectionTarget target, string clientDllPath)
+    {
+        // Prefer GameData\NativePacks next to the game binaries (Aion2\Binaries\Win64\GameData\NativePacks).
+        try
+        {
+            var dllDir = Path.GetDirectoryName(Path.GetFullPath(clientDllPath));
+            if (!string.IsNullOrWhiteSpace(dllDir))
+            {
+                // Typical: ...\Aion2\Binaries\Win64\ClientDll.dll -> ...\Aion2\Binaries\Win64\GameData\NativePacks
+                var candidate = Path.Combine(dllDir, "GameData", "NativePacks");
+                if (Directory.Exists(Path.Combine(dllDir, "GameData")) || Directory.Exists(candidate) || dllDir.EndsWith("Win64", StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+        }
+        catch { }
+
+        var install = target.InstallPath;
+        if (string.IsNullOrWhiteSpace(install)) return null;
+        foreach (var c in new[]
+        {
+            Path.Combine(install, "Aion2", "Binaries", "Win64", "GameData", "NativePacks"),
+            Path.Combine(install, "Binaries", "Win64", "GameData", "NativePacks"),
+            Path.Combine(install, "GameData", "NativePacks"),
+        }) { if (Directory.Exists(Path.GetDirectoryName(c)!) || Directory.Exists(c)) return c; }
+        return Path.Combine(install, "Aion2", "Binaries", "Win64", "GameData", "NativePacks");
+    }
+
+    static IEnumerable<string> EnumerateNativePackSources(string targetPacks)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? p)
+        {
+            if (string.IsNullOrWhiteSpace(p)) return;
+            try { p = Path.GetFullPath(p); } catch { return; }
+            if (PathsEqual(p, targetPacks)) return;
+            if (Directory.Exists(p) && seen.Add(p)) { }
+        }
+
+        // Known LegionCommander / Aion.ONL locations
+        Add(@"D:\Aion.ONL\GameData\NativePacks");
+        try
+        {
+            foreach (var d in Directory.EnumerateDirectories(@"D:\", "ef0bd386-*", SearchOption.TopDirectoryOnly))
+                Add(Path.Combine(d, "NativePacks"));
+        }
+        catch { }
+
+        // Any GameData\NativePacks near other AION2 installs on fixed drives
+        try
+        {
+            var discovery = new AionInstallationDiscoveryService();
+            foreach (var install in discovery.DiscoverOnFixedDrives()
+                .Concat(discovery.DiscoverFromSteamLibraries(discovery.ReadSteamLibraries()))
+                .Concat(discovery.DiscoverFromPurple()))
+            {
+                Add(Path.Combine(install.InstallationDirectory, "Aion2", "Binaries", "Win64", "GameData", "NativePacks"));
+                Add(Path.Combine(install.InstallationDirectory, "Binaries", "Win64", "GameData", "NativePacks"));
+                Add(Path.Combine(install.InstallationDirectory, "GameData", "NativePacks"));
+            }
+        }
+        catch { }
+
+        return seen.ToArray();
+    }
+
+    static IEnumerable<string> EnumeratePackDirs(string nativePacksDir)
+    {
+        IEnumerable<string> dirs;
+        try { dirs = Directory.EnumerateDirectories(nativePacksDir); }
+        catch { yield break; }
+        foreach (var dir in dirs)
+        {
+            bool hasA2dp = false;
+            try { hasA2dp = Directory.EnumerateFiles(dir, "*.a2dp", SearchOption.TopDirectoryOnly).Any(); } catch { }
+            if (hasA2dp) yield return dir;
+        }
+    }
+
+    static void TryCopyDirectory(string source, string dest)
+    {
+        try
+        {
+            Directory.CreateDirectory(dest);
+            foreach (var file in Directory.EnumerateFiles(source))
+            {
+                var targetFile = Path.Combine(dest, Path.GetFileName(file));
+                if (File.Exists(targetFile)) continue;
+                File.Copy(file, targetFile, overwrite: false);
+            }
+            foreach (var sub in Directory.EnumerateDirectories(source))
+                TryCopyDirectory(sub, Path.Combine(dest, Path.GetFileName(sub)));
+        }
+        catch { /* best-effort */ }
+    }
+
     static VendorInjectionResult Fail(string msg) => new(false, 0, false, msg);
 }
